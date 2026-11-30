@@ -295,7 +295,7 @@
     #panel{align-content:start}
   }
   /* ---------- лендинг ---------- */
-  body.menu-open #c{opacity:calc(1 - var(--sp, 0)*.55); transition:opacity .2s linear}
+  body.menu-open #c{opacity:calc(1 - var(--sp, 0)*.22); transition:opacity .2s linear}
   .scrollhint{position:absolute; left:0; bottom:28px; z-index:1; display:flex; align-items:center; gap:1em; background:transparent; border:0; padding:0; min-height:44px;
     font-family:var(--mono); font-size:.66em; letter-spacing:.14em; text-transform:uppercase; color:var(--muted)}
   .scrollhint i{position:relative; width:1px; height:40px; background:var(--line2); overflow:hidden}
@@ -408,7 +408,7 @@
   .pn-arrows button{width:54px; min-height:54px; padding:0; display:grid; place-items:center; background:rgba(16,18,20,.85); border-color:var(--line2); color:var(--text)}
   .pn-arrows button[disabled]{opacity:.25; pointer-events:none}
   body.menu-open #c{transition:opacity .9s ease}
-  #menu.sj .sec.wide{background:linear-gradient(90deg, rgba(11,12,13,.95) 0%, rgba(11,12,13,.88) 62%, rgba(11,12,13,.4) 100%)}
+  #menu.sj .sec.wide{background:linear-gradient(90deg, rgba(11,12,13,.95) 0%, rgba(11,12,13,.9) 55%, rgba(11,12,13,.25) 76%, rgba(11,12,13,0) 100%)}
   #menu.sj .sec.wide .wrap{max-width:min(1240px, 80vw)}
   #menu.sj .wide .how{grid-template-columns:repeat(4, 1fr)}
   #menu.sj .wide .how > div{grid-template-columns:1fr; padding:1.5em 1.4em .6em 1.4em; border-bottom:0; border-left:1px solid var(--line)}
@@ -1926,55 +1926,171 @@ function createHero(){
   scene.add(new THREE.HemisphereLight(0xdfe6ea, 0x101214, .5));
   const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(6, 8, 10); scene.add(key);
   const rim = new THREE.DirectionalLight(0xb8cfc0, 1.6); rim.position.set(-8, 3, -6); scene.add(rim);
-  const core = new THREE.PointLight(0xcfe6d2, 1.5, 9, 1.6); scene.add(core);   // свет «изнутри» спирали
+  const core = new THREE.PointLight(0xcfe6d2, 1.5, 9, 1.6);
   const cam = new THREE.PerspectiveCamera(30, 1, .1, 100); cam.position.set(0, 0, 24); cam.lookAt(0,0,0);
   const root = new THREE.Group(); scene.add(root);
   const tilt = new THREE.Group(); tilt.rotation.z = -.3; tilt.rotation.x = .12; root.add(tilt);
-  const helix = new THREE.Group(); tilt.add(helix);
-  core.position.set(0,0,0); tilt.add(core);
+  const dnaG = new THREE.Group(); tilt.add(dnaG);
+  const helix = new THREE.Group(); dnaG.add(helix);
+  tilt.add(core);
 
+  /* ---------- общие помощники ---------- */
+  const lerpN = (a,b,t)=>a+(b-a)*t;
+  const clamp01 = x => Math.max(0, Math.min(1, x));
+  const bell = (x, c, w) => { const d = Math.abs(x-c)/w; return d >= 1 ? 0 : .5 + .5*Math.cos(d*Math.PI); };
+  const mat = (c, o={}) => new THREE.MeshStandardMaterial(Object.assign({color:c, roughness:.4, metalness:.05}, o));
+  const tileGeoS = new RoundedBoxGeometry(.34,.34,.34,2,.05);
+  const segGeoS = new THREE.CylinderGeometry(1,1,1,10);
+  function prepFade(g){ g.traverse(o=>{ if (o.material){ const ms = [].concat(o.material); ms.forEach(m=>{ if (m.userData.baseOp===undefined){ m.userData.baseOp = m.opacity; m.transparent = true; } }); } }); }
+  function fade(g, w){ g.visible = w > .004; if (!g.visible) return; g.traverse(o=>{ if (o.material){ [].concat(o.material).forEach(m=>{ m.opacity = m.userData.baseOp * w; m.depthWrite = w > .98 && m.userData.baseOp >= 1; }); } }); }
+  function seg(m, a, b, r){ setSeg(m, a, b); m.scale.x = m.scale.z = r; }
+  const seqLetters = () => GENE.seq.join('');
+  const aaKeys = () => GENE.seq.filter(c=>!STOPS.includes(c)).map(c=>CODON2AA[c]);
+
+  /* ---------- ДНК: одна спираль, которая меняет форму ---------- */
   const N = 40, rise = .5, R = 1.35, twist = Math.PI*2/10, groove = 2.35;
-  const seq = ('ГЦ' + PRESET.join('').replace(/У/g,'Т') + 'ГЦТАТАААГГЦЦ').slice(0, N);
-  const s1 = [], s2 = [];
-  const rungGeo = new THREE.CylinderGeometry(.11,.11,1,12), beadGeo = new THREE.SphereGeometry(.2, 20, 14);
-  const beadMat1 = new THREE.MeshStandardMaterial({color:'#a4acb3', roughness:.3, metalness:.1, emissive:'#7d8a86', emissiveIntensity:.12});
-  const beadMat2 = new THREE.MeshStandardMaterial({color:'#cfd8dd', roughness:.3, metalness:.1, emissive:'#a3b5ad', emissiveIntensity:.18});
-  const baseMat = {}; for (const L of 'АТГЦ') baseMat[L] = new THREE.MeshStandardMaterial({color:BASE[L].color, roughness:.4, emissive:BASE[L].color, emissiveIntensity:.35});
+  const dnaSeq = ('ГЦ' + PRESET.join('').replace(/У/g,'Т') + 'ГЦТАТАААГГЦЦ').slice(0, N);
+  const beadMat1 = mat('#a4acb3', {roughness:.3, metalness:.1, emissive:'#7d8a86', emissiveIntensity:.12});
+  const beadMat2 = mat('#cfd8dd', {roughness:.3, metalness:.1, emissive:'#a3b5ad', emissiveIntensity:.18});
+  const baseMat = {}; for (const L of 'АТГЦУ') baseMat[L] = mat(BASE[L].color, {emissive:BASE[L].color, emissiveIntensity:.35});
+  const beadGeo = new THREE.SphereGeometry(.2, 18, 12);
+  const P = [];
   for (let i=0;i<N;i++){
-    const y = (i-(N-1)/2)*rise, th = i*twist;
-    const a = V(R*Math.cos(th), y, R*Math.sin(th)), b = V(R*Math.cos(th+groove), y, R*Math.sin(th+groove));
-    s1.push(a); s2.push(b);
-    const c = seq[i] || 'А', d = DNA_PAIR[c], mid = a.clone().lerp(b, .5);
-    const r1 = new THREE.Mesh(rungGeo, baseMat[c]); setSeg(r1, a, mid); helix.add(r1);
-    const r2 = new THREE.Mesh(rungGeo, baseMat[d]); setSeg(r2, mid, b); helix.add(r2);
-    const b1 = new THREE.Mesh(beadGeo, beadMat1); b1.position.copy(a); helix.add(b1);
-    const b2 = new THREE.Mesh(beadGeo, beadMat2); b2.position.copy(b); helix.add(b2);
+    const c = dnaSeq[i] || 'А', d = DNA_PAIR[c];
+    const p = {b1:new THREE.Mesh(beadGeo, beadMat1), b2:new THREE.Mesh(beadGeo, beadMat2), r1:new THREE.Mesh(segGeoS, baseMat[c]), r2:new THREE.Mesh(segGeoS, baseMat[d]),
+      s1:i<N-1 ? new THREE.Mesh(segGeoS, beadMat1) : null, s2:i<N-1 ? new THREE.Mesh(segGeoS, beadMat2) : null, a:V(), b:V()};
+    [p.b1,p.b2,p.r1,p.r2,p.s1,p.s2].forEach(m=>m && helix.add(m));
+    P.push(p);
   }
-  helix.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(s1), 400, .085, 10), beadMat1));
-  helix.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(s2), 400, .085, 10), beadMat2));
-  // измерительные кольца и ось, как в лабораторной программе
+  // измерительные кольца и ось
   const lineMat = new THREE.LineBasicMaterial({color:0x353c42, transparent:true, opacity:.9});
+  const rings = new THREE.Group(); dnaG.add(rings);
   for (let k=-4;k<=4;k++){
     const pts = []; for (let j=0;j<=72;j++){ const t = j/72*Math.PI*2; pts.push(V(Math.cos(t)*(R+.75), k*2.5, Math.sin(t)*(R+.75))); }
-    tilt.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+    rings.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
   }
-  tilt.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0,-12,0), V(0,12,0)]), new THREE.LineDashedMaterial({color:0x353c42, dashSize:.3, gapSize:.25})).computeLineDistances());
-  // лёгкая дымка в глубине (основное свечение даёт bloom)
-  const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gx = gc.getContext('2d');
-  const gg = gx.createRadialGradient(128,128,0,128,128,128);
-  [[0,.7],[.2,.42],[.4,.18],[.6,.06],[.8,.015],[1,0]].forEach(([s,a])=>gg.addColorStop(s, `rgba(186,214,192,${a})`));
-  gx.fillStyle = gg; gx.fillRect(0,0,256,256);
-  const gtex = new THREE.CanvasTexture(gc); gtex.colorSpace = THREE.SRGBColorSpace;
-  const haze = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({map:gtex, transparent:true, opacity:.09, depthWrite:false, blending:THREE.AdditiveBlending}));
-  haze.scale.set(9, 30, 1); haze.position.z = -3; tilt.add(haze);
-  // частицы вокруг, как пыль в луче света
-  const pN = 260, pArr = new Float32Array(pN*3);
-  for (let i=0;i<pN;i++){ const r = 2 + Math.random()*4.5, a = Math.random()*Math.PI*2; pArr[i*3] = Math.cos(a)*r; pArr[i*3+1] = (Math.random()-.5)*24; pArr[i*3+2] = Math.sin(a)*r; }
-  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pArr,3));
-  const dust = new THREE.Points(pg, new THREE.PointsMaterial({color:0xcfe0d3, size:.06, transparent:true, opacity:.5, depthWrite:false}));
-  tilt.add(dust);
+  rings.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0,-12,0), V(0,12,0)]), new THREE.LineDashedMaterial({color:0x353c42, dashSize:.3, gapSize:.25, transparent:true})).computeLineDistances());
+  // транскрипция: полимераза и растущая иРНК
+  const pol = blob(1.7, 2.4, 1.3, 2.2, '#b98a5e', .26); pol.raycast = ()=>{}; dnaG.add(pol);
+  const MR = 15, mrna = [], mrnaSeg = [];
+  const ribMat = mat('#d8ccb0');
+  for (let j=0;j<MR;j++){
+    const L = seqLetters()[j] || 'А';
+    const t = new THREE.Mesh(tileGeoS, baseMat[L]); dnaG.add(t); mrna.push(t);
+    if (j) { const s = new THREE.Mesh(segGeoS, ribMat); dnaG.add(s); mrnaSeg.push(s); }
+  }
+  prepFade(dnaG);
 
-  // постобработка: настоящее свечение (bloom)
+  /* ---------- экран «О проекте»: нуклеотиды-«кирпичики» вокруг спирали ---------- */
+  const orbitG = new THREE.Group(); root.add(orbitG);
+  const orbit = [];
+  for (let i=0;i<26;i++){
+    const L = 'АТГЦУ'[i%5];
+    const m = new THREE.Mesh(tileGeoS, mat(BASE[L].color, {emissive:BASE[L].color, emissiveIntensity:.3}));
+    m.userData = {r:2.6 + Math.random()*1.8, a:Math.random()*Math.PI*2, y:(Math.random()-.5)*11, sp:.25 + Math.random()*.35, rot:Math.random()*6};
+    m.scale.setScalar(.9 + Math.random()*.6); orbitG.add(m); orbit.push(m);
+  }
+  prepFade(orbitG);
+
+  /* ---------- упрощённая тРНК ---------- */
+  const trnaBody = '#cdd2d7';
+  function miniTRNA(aaKey){
+    const g = new THREE.Group(), bm = mat(trnaBody, {roughness:.45});
+    const codon = AA[aaKey] ? AA[aaKey].codon : 'АУГ', anti = comp(codon);
+    [...anti].forEach((L,j)=>{ const t = new THREE.Mesh(tileGeoS, mat(BASE[L].color)); t.position.set((j-1)*.38, .3, 0); g.add(t); });
+    const bar = new THREE.Mesh(new RoundedBoxGeometry(1.2,.12,.24,2,.05), bm); bar.position.y = .54; g.add(bar);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,1.7,14), bm); stem.position.y = 1.4; g.add(stem);
+    for (const x of [-.62,.62]){ const tor = new THREE.Mesh(new THREE.TorusGeometry(.24,.075,10,24), bm); tor.position.set(x, 1.35, 0); g.add(tor); }
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,1.0,10), bm); arm.rotation.z = Math.PI/2; arm.position.y = 1.35; g.add(arm);
+    const aa = new THREE.Mesh(new THREE.SphereGeometry(.3, 24, 16), mat(AA[aaKey].color, {roughness:.3})); aa.position.y = 2.55; g.add(aa);
+    g.userData.aa = aa;
+    return g;
+  }
+  function aaSphere(key, r=.3){ return new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), mat(key ? AA[key].color : '#30353a', {roughness:.3, emissive:key ? AA[key].color : '#000', emissiveIntensity:.12})); }
+
+  /* ---------- экран «Трансляция»: рибосома за работой ---------- */
+  const tlG = new THREE.Group(); root.add(tlG);
+  const rLarge = blob(3.1, 1.95, 1.7, 1.3, '#8ea4b2', .22), rSmall = blob(2.9, .85, 1.5, 4.1, '#b3c0c8', .28);
+  rLarge.position.y = 2.15; rSmall.position.y = -.78; tlG.add(rLarge, rSmall);
+  const tlM = new THREE.Group(); tlG.add(tlM);
+  const tlLetters = ('ЦАГ' + seqLetters() + 'ГАЦУУА').split('');
+  tlLetters.forEach((L,j)=>{ const t = new THREE.Mesh(tileGeoS, mat(BASE[L].color)); t.position.set((j - 3)*.4 - .6 - .4, 0, 0); tlM.add(t); });
+  const tlBack = new THREE.Mesh(segGeoS, mat('#dfe7f2')); seg(tlBack, V(-3*.4-1.6,0,-.2), V((tlLetters.length-3)*.4,0,-.2), .05); tlM.add(tlBack);
+  const keysTL = aaKeys();
+  const tP = miniTRNA(keysTL[1] || 'Ала'), tA = miniTRNA(keysTL[2] || 'Фен');
+  tP.position.set(-.6, 0, 0); tA.position.set(.6, 0, 0); tP.rotation.y = tA.rotation.y = 1.15; tlG.add(tP, tA);
+  const chain = []; const bondMatH = mat('#e2dccb', {emissive:'#5a5038', emissiveIntensity:.3});
+  for (let i=0;i<5;i++){ const s = aaSphere(keysTL[i] || 'Ала', .3); tlG.add(s); chain.push(s); }
+  const chainBonds = chain.slice(1).map(()=>{ const b = new THREE.Mesh(segGeoS, bondMatH); tlG.add(b); return b; });
+  prepFade(tlG);
+
+  /* ---------- экран «Генетический код»: кодон → аминокислота ---------- */
+  const codeG = new THREE.Group(); root.add(codeG);
+  const codeRows = GENE.seq.map((c,r)=>{
+    const row = new THREE.Group(); row.position.y = (GENE.seq.length-1)/2*1.05 - r*1.05;
+    [...c].forEach((L,j)=>{ const t = new THREE.Mesh(tileGeoS, mat(BASE[L].color)); t.position.set(-2.1 + j*.4, 0, 0); row.add(t); });
+    const ln = new THREE.Mesh(segGeoS, mat('#59616a')); seg(ln, V(-1.0,0,0), V(.25,0,0), .025); row.add(ln);
+    const head = new THREE.Mesh(new THREE.ConeGeometry(.08,.2,12), mat('#59616a')); head.rotation.z = -Math.PI/2; head.position.set(.32,0,0); row.add(head);
+    const stop = STOPS.includes(c), k = CODON2AA[c];
+    const s = aaSphere(stop ? null : k, .3); s.position.set(.85, 0, 0); row.add(s);
+    const lab = textSprite(stop ? 'стоп' : k, {w:200, h:96, font:56, scale:[.8,.38]}); lab.position.set(1.75, 0, 0); row.add(lab);
+    codeG.add(row); return row;
+  });
+  prepFade(codeG);
+
+  /* ---------- экран «Управление»: тРНК и касание ---------- */
+  const ctlG = new THREE.Group(); root.add(ctlG);
+  const bigT = miniTRNA('Мет'); bigT.position.y = -1.9; bigT.scale.setScalar(1.55); ctlG.add(bigT);
+  const tapRing = new THREE.Sprite(new THREE.SpriteMaterial({map:ringTex, transparent:true, depthTest:false})); tapRing.position.set(0, .35, 1.2); ctlG.add(tapRing);
+  const tapDot = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex, transparent:true, depthTest:false, blending:THREE.AdditiveBlending})); ctlG.add(tapDot);
+  prepFade(ctlG);
+
+  /* ---------- экран «Понятия»: хоровод молекул ---------- */
+  const conG = new THREE.Group(); root.add(conG);
+  const con = [];
+  { // мини-ДНК
+    const g = new THREE.Group();
+    for (let i=0;i<12;i++){ const th = i*twist, y = (i-5.5)*.42;
+      const a = V(.8*Math.cos(th), y, .8*Math.sin(th)), b = V(.8*Math.cos(th+groove), y, .8*Math.sin(th+groove)), m = a.clone().lerp(b,.5);
+      const c = 'АТГЦ'[i%4]; const r1 = new THREE.Mesh(segGeoS, baseMat[c]); seg(r1, a, m, .08); const r2 = new THREE.Mesh(segGeoS, baseMat[DNA_PAIR[c]]); seg(r2, m, b, .08);
+      const b1 = new THREE.Mesh(beadGeo, beadMat1.clone()); b1.position.copy(a); b1.scale.setScalar(.7); const b2 = new THREE.Mesh(beadGeo, beadMat2.clone()); b2.position.copy(b); b2.scale.setScalar(.7);
+      g.add(r1, r2, b1, b2); }
+    con.push(g);
+  }
+  { const g = miniTRNA('Лиз'); g.children.forEach(c=>c.position.y -= 1.3); con.push(g); }
+  { const g = new THREE.Group(); const l = blob(1.2,.8,.7,1.3,'#8ea4b2',.35), s = blob(1.1,.35,.6,4.1,'#b3c0c8',.42); l.position.y = .55; s.position.y = -.45; g.add(l, s); con.push(g); }
+  { const g = new THREE.Group(); [...seqLetters().slice(0,9)].forEach((L,j)=>{ const t = new THREE.Mesh(tileGeoS, mat(BASE[L].color)); t.position.set((j-4)*.38, 0, 0); g.add(t); }); con.push(g); }
+  { const g = new THREE.Group(); const ks = aaKeys().slice(0,5); ks.forEach((k,j)=>{ const s = aaSphere(k, .26); s.position.set(Math.sin(j*1.3)*.3, (j-2)*.55, Math.cos(j*1.3)*.3); g.add(s); if (j){ const b = new THREE.Mesh(segGeoS, bondMatH.clone()); seg(b, g.children[g.children.length-2].position, s.position, .05); g.add(b); } }); con.push(g); }
+  con.forEach(g=>conG.add(g));
+  prepFade(conG);
+
+  /* ---------- экран «Запуск»: цепочка сворачивается в белок ---------- */
+  const protG = new THREE.Group(); root.add(protG);
+  const PN = 18, prot = [], protBonds = [];
+  const pk = aaKeys();
+  for (let i=0;i<PN;i++){ const s = aaSphere(pk[i % pk.length], .34); protG.add(s); prot.push(s); }
+  for (let i=1;i<PN;i++){ const b = new THREE.Mesh(segGeoS, bondMatH.clone()); protG.add(b); protBonds.push(b); }
+  prepFade(protG);
+
+  /* ---------- состояния экранов ---------- */
+  // ДНК: rz — наклон, s — масштаб, k — закрутка, flat — сплющивание в схему, open — пузырёк транскрипции, show — видимость
+  const DNA_ST = [
+    {rz:0,    s:1,   k:1, flat:0, open:0, show:1, rx:.30},
+    {rz:-.45, s:1.0, k:1, flat:0, open:0, show:1, rx:.30},
+    {rz:0,    s:.78, k:0, flat:1, open:0, show:1, rx:.64},
+    {rz:0,    s:1,   k:1, flat:0, open:1, show:1, rx:.30},
+    {rz:0,    s:.7,  k:1, flat:0, open:0, show:0, rx:.30},
+    {rz:0,    s:.7,  k:1, flat:0, open:0, show:0, rx:.30},
+    {rz:0,    s:.7,  k:1, flat:0, open:0, show:0, rx:.62},
+    {rz:0,    s:.7,  k:1, flat:0, open:0, show:0, rx:.5},
+    {rz:0,    s:.7,  k:1, flat:0, open:0, show:0, rx:.30}
+  ];
+  const STATION_G = {1:orbitG, 4:tlG, 5:codeG, 6:ctlG, 7:conG, 8:protG};
+  const W = {}; for (const k in STATION_G) W[k] = 0;
+  const D = Object.assign({}, DNA_ST[0]);
+  let station = 0, stationT = 0;
+
+  // постобработка: свечение
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, cam));
   const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .4, .55, .78);
@@ -1982,46 +2098,165 @@ function createHero(){
   composer.addPass(new OutputPass());
   const BLOOM = .42;
 
+  // лёгкая дымка и частицы
+  const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gx = gc.getContext('2d');
+  const gg = gx.createRadialGradient(128,128,0,128,128,128);
+  [[0,.7],[.2,.42],[.4,.18],[.6,.06],[.8,.015],[1,0]].forEach(([s,a])=>gg.addColorStop(s, `rgba(186,214,192,${a})`));
+  gx.fillStyle = gg; gx.fillRect(0,0,256,256);
+  const gtex = new THREE.CanvasTexture(gc); gtex.colorSpace = THREE.SRGBColorSpace;
+  const haze = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({map:gtex, transparent:true, opacity:.09, depthWrite:false, blending:THREE.AdditiveBlending}));
+  haze.scale.set(9, 30, 1); haze.position.z = -3; tilt.add(haze);
+  const pN = 260, pArr = new Float32Array(pN*3);
+  for (let i=0;i<pN;i++){ const r = 2 + Math.random()*4.5, a = Math.random()*Math.PI*2; pArr[i*3] = Math.cos(a)*r; pArr[i*3+1] = (Math.random()-.5)*24; pArr[i*3+2] = Math.sin(a)*r; }
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pArr,3));
+  const dust = new THREE.Points(pg, new THREE.PointsMaterial({color:0xcfe0d3, size:.06, transparent:true, opacity:.5, depthWrite:false}));
+  root.add(dust);
+
   // касания: вращение пальцем, вспышка и толчок
-  let vel = 0, drag = null, boost = 0, intro = 0;
+  let vel = 0, drag = null, boost = 0, intro = 0, spin = 0, lastSpin = 0, ang = 0, hw = 10, hh = 6, portrait = false;
   function bind(el){
     el.addEventListener('pointerdown', e=>{
       if (e.target.closest('button')) return;
       drag = {x:e.clientX, id:e.pointerId}; boost = 1; vel += .9;
     });
-    el.addEventListener('pointermove', e=>{ if (!drag || e.pointerId!==drag.id) return; const dx = e.clientX - drag.x; drag.x = e.clientX; helix.rotation.y += dx*.012; vel = dx*.9; });
+    el.addEventListener('pointermove', e=>{ if (!drag || e.pointerId!==drag.id) return; const dx = e.clientX - drag.x; drag.x = e.clientX; spin += dx*.012; vel = dx*.9; });
     const end = e=>{ if (drag && e.pointerId===drag.id) drag = null; };
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   }
   function pulse(){ boost = 1; vel += 2.2; }
-  let scrollP = 0, spS = 0;
-  function setScroll(p){ const d = p - scrollP; scrollP = p; vel += d*5; }
+  let scrollP = 0;
+  function setScroll(p){ const d = p - scrollP; scrollP = p; vel += d*2; }
+  function setStation(i){ if (i === station) return; station = i; stationT = 0; boost = Math.max(boost, .55); }
   function enter(){ intro = 0; }
   function resize(){
     cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix();
     composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); composer.setSize(innerWidth, innerHeight);
-    const hw = cam.position.z*Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*cam.aspect;
-    const hh = cam.position.z*Math.tan(THREE.MathUtils.degToRad(cam.fov/2));
-    if (cam.aspect > 1.15){ root.position.set(hw*.3, 0, 0); root.userData.s = .86; tilt.userData.rz = -.3; }
+    hw = cam.position.z*Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*cam.aspect;
+    hh = cam.position.z*Math.tan(THREE.MathUtils.degToRad(cam.fov/2));
+    portrait = cam.aspect <= 1.15;
+    if (!portrait){ root.position.set(hw*.3, 0, 0); root.userData.s = .86; tilt.userData.rz = -.3; }
     else { root.position.set(0, hh*.5, -2); root.userData.s = Math.min(.56, hw*.15); tilt.userData.rz = -1.12; }
   }
+  const tmpA = V(), tmpB = V(), tmpM = V();
   function update(dt, t){
-    if (!drag){ helix.rotation.y += (.2 + vel)*dt; vel *= Math.pow(.05, dt); }
+    stationT += dt;
+    if (!drag){ spin += (.2 + vel)*dt; vel *= Math.pow(.05, dt); }
     boost *= Math.pow(.12, dt);
     intro = Math.min(1, intro + dt/1.4);
     const ie = 1 - Math.pow(1-intro, 3);
+    const ease = 1 - Math.pow(.025, dt);          // плавное перетекание между состояниями
+    const T = DNA_ST[Math.min(station, DNA_ST.length-1)];
+    for (const k of ['rz','s','k','flat','open','show','rx']) D[k] = lerpN(D[k], T[k], ease);
+    for (const k in STATION_G) W[k] = lerpN(W[k], +k === station ? 1 : 0, ease*1.1);
+
+    // общее положение
+    if (!portrait) root.position.x = lerpN(root.position.x, hw*D.rx, ease);
     root.scale.setScalar(root.userData.s * (.88 + .12*ie) * (1 + .035*boost));
-    spS += (scrollP - spS)*Math.min(1, dt*2.2);
-    tilt.position.y = Math.sin(t*.4)*.12 + Math.sin(spS*1.15)*.9;
-    tilt.rotation.z = (tilt.userData.rz ?? tilt.rotation.z) + Math.sin(spS*.8)*.1;
-    dust.rotation.y = t*.05 + spS*.4;
+
+    // ДНК
+    tilt.rotation.z = (tilt.userData.rz ?? -.3) + D.rz;
+    tilt.position.y = Math.sin(t*.4)*.12 + (1 - D.show)*7;
+    dnaG.scale.setScalar(Math.max(.001, D.s));
+    fade(dnaG, D.show);
+    const face = Math.max(D.flat, D.open);
+    ang += (spin - lastSpin)*(1 - face); lastSpin = spin;
+    if (face > .01){ const tgt = Math.round(ang/(Math.PI*2))*Math.PI*2; ang += (tgt - ang)*Math.min(1, face*ease*1.6); }
+    helix.rotation.y = ang;
+    if (dnaG.visible){
+      const yc = 0, ow = 5.5;
+      for (let i=0;i<N;i++){
+        const p = P[i], y = (i-(N-1)/2)*rise, th = i*twist*D.k;
+        const ob = D.open*bell(y, yc, ow);
+        p.a.set(lerpN(R*Math.cos(th), R+.95, ob), y, lerpN(R*Math.sin(th), 0, ob)*(1-D.flat));
+        p.b.set(lerpN(R*Math.cos(th+groove*D.k + Math.PI*(1-D.k)), -(R+.95), ob), y, lerpN(R*Math.sin(th+groove*D.k + Math.PI*(1-D.k)), 0, ob)*(1-D.flat));
+        tmpM.copy(p.a).lerp(p.b, .5);
+        p.b1.position.copy(p.a); p.b2.position.copy(p.b);
+        tmpA.copy(tmpM).lerp(p.a, ob*.55); tmpB.copy(tmpM).lerp(p.b, ob*.55);
+        seg(p.r1, p.a, tmpA, .11); seg(p.r2, tmpB, p.b, .11);
+      }
+      for (let i=0;i<N-1;i++){ seg(P[i].s1, P[i].a, P[i+1].a, .085); seg(P[i].s2, P[i].b, P[i+1].b, .085); }
+      rings.visible = D.flat < .5 && D.open < .5;
+      // полимераза и иРНК
+      pol.visible = D.open > .02; pol.scale.setScalar(Math.max(.001, D.open)); pol.material.opacity = .26*D.open*D.show;
+      const grow = D.open > .5 ? ((stationT*2.2) % (MR + 6)) : 0;
+      for (let j=0;j<MR;j++){
+        const m = mrna[j], vis = j < grow && D.open > .05;
+        m.visible = vis;
+        const jj = Math.max(0, grow - 1 - j);   // самый новый нуклеотид — у полимеразы
+        m.position.set(-(R+.6) - jj*.36, yc + .4 - jj*.3, 1.3 + Math.sin(jj*.6)*.2);
+        m.scale.setScalar(Math.max(.001, D.open)*1.25);
+      }
+      for (let j=1;j<MR;j++){ const s = mrnaSeg[j-1]; s.visible = mrna[j].visible; if (s.visible) seg(s, mrna[j-1].position, mrna[j].position, .045); }
+    }
+
+    // «О проекте»: кирпичики вокруг
+    fade(orbitG, W[1]);
+    if (orbitG.visible){
+      orbitG.rotation.z = tilt.rotation.z;
+      orbit.forEach((m,i)=>{ const u = m.userData; const a = u.a + t*u.sp; const r = u.r*(1.6 - .6*W[1]);
+        m.position.set(Math.cos(a)*r, u.y + Math.sin(t*.7+i)*.2, Math.sin(a)*r); m.rotation.set(t*.6+u.rot, t*.4+u.rot, 0); });
+    }
+
+    // «Трансляция»
+    fade(tlG, W[4]);
+    if (tlG.visible){
+      tlG.position.y = (1-W[4])*-4 + .3; tlG.rotation.y = Math.sin(t*.35)*.35;
+      tlM.position.x = -((t*.35) % 1.2);
+      const top = tP.position.clone().add(V(0, 2.55, 0));
+      chain.forEach((s,i)=>{ const k = chain.length-1-i; s.position.set(top.x - Math.max(0,k-1)*.45 + Math.sin(t*1.2+k)*.06, top.y + k*.5, Math.cos(k*1.3)*.25); });
+      chainBonds.forEach((b,i)=>seg(b, chain[i].position, chain[i+1].position, .06));
+      tA.position.y = Math.max(0, (1 - ((t*.35) % 1.2)/1.2)*1.5 - .2);
+    }
+
+    // «Генетический код»
+    fade(codeG, W[5]);
+    if (codeG.visible){
+      codeG.rotation.y = Math.sin(t*.4)*.38 - .15; codeG.position.y = (1-W[5])*-3;
+      codeRows.forEach((row,r)=>{ const a = clamp01(W[5]*1.8 - r*.11); row.scale.setScalar(Math.max(.001, a)); row.position.x = (1-a)*2.5 + Math.sin(t*.8 + r)*.05; });
+    }
+
+    // «Управление»
+    fade(ctlG, W[6]);
+    if (ctlG.visible){
+      ctlG.position.y = (1-W[6])*-3;
+      bigT.rotation.y = Math.sin(t*.5)*.9;
+      const ph = (t % 2.4)/2.4;
+      tapDot.position.set(lerpN(2.2, 0, Math.min(1, ph*2.2)), lerpN(-1.6, .35, Math.min(1, ph*2.2)), 1.4);
+      tapDot.scale.setScalar(ph < .45 ? .9 : .9 - (ph-.45)*1.2);
+      const tp = clamp01((ph - .45)/.4);
+      tapRing.scale.setScalar(.6 + tp*3.2); tapRing.material.opacity = (1 - tp)*W[6];
+      tapDot.material.opacity = (ph < .9 ? 1 : 0)*W[6];
+    }
+
+    // «Понятия»
+    fade(conG, W[7]);
+    if (conG.visible){
+      conG.position.y = (1-W[7])*-3;
+      con.forEach((g,i)=>{ const a = t*.25 + i/con.length*Math.PI*2; const r = 2.6*(.6 + .4*W[7]);
+        g.position.set(Math.cos(a)*r, Math.sin(a*2 + i)*.4, Math.sin(a)*r); g.rotation.y = -a + Math.PI/2 + t*.3; });
+    }
+
+    // «Запуск»: сворачивание
+    fade(protG, W[8]);
+    if (protG.visible){
+      const fold = clamp01((stationT - .3)/2.6), f = fold*fold*(3-2*fold);
+      protG.rotation.y = t*.35; protG.position.y = (1-W[8])*-3;
+      prot.forEach((s,i)=>{
+        const lin = V(0, (i-(PN-1)/2)*.62, 0);
+        const a = i*1.745; const hel = V(Math.cos(a)*1.05, (i-(PN-1)/2)*.27, Math.sin(a)*1.05);
+        s.position.copy(lin.lerp(hel, f));
+      });
+      protBonds.forEach((b,i)=>seg(b, prot[i].position, prot[i+1].position, .07));
+    }
+
+    dust.rotation.y = t*.05 + spin*.02;
     bloom.strength = BLOOM*ie + .85*boost + .04*Math.sin(t*.9);
     bloom.threshold = .78 - .2*boost;
-    core.intensity = 1.5 + 9*boost;
+    core.intensity = (1.5 + 9*boost)*D.show;
     haze.material.opacity = .07 + .1*boost;
   }
   function render(){ composer.render(); }
-  return {scene, cam, resize, update, bind, render, pulse, enter, setScroll};
+  return {scene, cam, resize, update, bind, render, pulse, enter, setScroll, setStation};
 }
 
 /* ================================================================
@@ -2143,7 +2378,7 @@ const menuHidden = () => menuEl.classList.contains('hide');
 function showMenu(){
   endTour(); hideResult(); clearBeat();
   menuEl.classList.remove('hide', 'leave'); document.body.classList.add('menu-open'); hideInfo(); updateSeqLine();
-  menuEl.scrollTop = 0; document.body.style.setProperty('--sp', 0); fabEl.classList.remove('show'); HERO.setScroll(0);
+  menuEl.scrollTop = 0; document.body.style.setProperty('--sp', 0); fabEl.classList.remove('show'); HERO.setScroll(0); HERO.setStation(0);
   if (SJ) goSec(0, true);
   if (history.state && history.state.scene){ try { history.replaceState(null, '', location.pathname + location.search); } catch(_){} }
   menuEl.classList.remove('enter'); void menuEl.offsetWidth; menuEl.classList.add('enter'); HERO.enter();
@@ -2188,6 +2423,7 @@ menuEl.addEventListener('scroll', ()=>{
   const y = menuEl.scrollTop, vh = innerHeight;
   document.body.style.setProperty('--sp', Math.min(1, y/vh).toFixed(3));
   HERO.setScroll(y/vh);
+  if (!SJ){ let best = 0, bd = 1e9; secs.forEach((s,k)=>{ const r = s.getBoundingClientRect(); const d = Math.abs(r.top + Math.min(r.height, vh)/2 - vh/2); if (d < bd){ bd = d; best = k; } }); HERO.setStation(best); }
   const fin = menuEl.querySelector('.land.final');
   fabEl.classList.toggle('show', y > vh*.7 && (!fin || fin.getBoundingClientRect().top > innerHeight*.8));
   revealCheck();
@@ -2228,7 +2464,7 @@ function goSec(i, instant=false){
   pnav.querySelectorAll('.pn-bars button').forEach((b,k)=>{ b.classList.toggle('on', k===i); b.classList.toggle('past', k<i); });
   const [up, dn] = pnav.querySelectorAll('.pn-arrows button'); up.disabled = i===0; dn.disabled = i===secs.length-1;
   document.body.style.setProperty('--sp', i>0 ? 1 : 0);
-  HERO.setScroll(i*.85);
+  HERO.setScroll(i*.85); HERO.setStation(i);
   fabEl.classList.toggle('show', i>0 && i<secs.length-1);
   if (!instant){ sjLock = true; setTimeout(()=>{ sjLock = false; }, 950); }
 }
