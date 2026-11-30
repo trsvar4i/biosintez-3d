@@ -116,7 +116,7 @@
   /* карточка «что это» */
   #info{position:fixed; z-index:7; width:min(440px, 38vw); min-width:280px; padding:16px 18px 16px 20px; display:none; gap:14px; border-radius:4px; box-shadow:0 12px 40px rgba(0,0,0,.5); border-color:var(--line2)}
   #info.show{display:flex; animation:pop .18s ease-out}
-  @keyframes pop{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
+  @keyframes pop{from{opacity:0} to{opacity:1}}
   #info .sw{flex:0 0 4px; border-radius:2px}
   #info h3{margin:0 0 .35em; font-size:1em; font-weight:600; padding-right:40px}
   #info p{margin:0; line-height:1.45; color:var(--text2); font-size:.9em}
@@ -219,9 +219,8 @@
   #menu.enter .annot div:nth-child(2){animation-delay:.3s} #menu.enter .annot div:nth-child(3){animation-delay:.36s}
   #menu.enter .annot div:nth-child(4){animation-delay:.42s} #menu.enter .annot div:nth-child(5){animation-delay:.48s}
   #menu.enter .annot div:first-child{animation-delay:.24s}
-  @keyframes rise{from{opacity:0; transform:translateY(18px)} to{opacity:1; transform:none}}
-  #menu.leave .hero-left, #menu.leave .annot{transition:opacity .35s, transform .35s; opacity:0; transform:translateX(-24px)}
-  #menu.leave .annot{transform:translateY(-50%) translateX(24px)}
+  @keyframes rise{from{opacity:0} to{opacity:1}}
+  #menu.leave .hero-left, #menu.leave .annot{transition:opacity .35s; opacity:0}
   /* затемнение при переходах */
   #fade{position:fixed; inset:0; background:#0b0c0d; opacity:0; pointer-events:none; z-index:40; transition:opacity .38s ease}
   #fade.on{opacity:1; pointer-events:all}
@@ -241,7 +240,7 @@
   .seg button:last-child{border-radius:0 3px 3px 0}
   .seg button.on{background:var(--panel3); color:var(--text); border-color:#59616a; position:relative; z-index:1}
   .gene-row .seq{font-family:var(--mono); color:var(--muted); letter-spacing:.06em}
-  .annot{position:absolute; right:0; top:50%; transform:translateY(-50%); font-family:var(--mono); font-size:.66em; color:var(--muted);
+  .annot{position:absolute; right:0; top:0; bottom:0; justify-content:center; font-family:var(--mono); font-size:.66em; color:var(--muted);
     letter-spacing:.06em; text-transform:uppercase; pointer-events:none; display:flex; flex-direction:column; gap:0; min-width:13em}
   .annot div{display:flex; justify-content:space-between; gap:2em; padding:.7em 0; border-bottom:1px solid var(--line); color:var(--text2)}
   .annot div:first-child{border-top:1px solid var(--line)}
@@ -364,7 +363,7 @@
   .land-foot{position:relative; z-index:1; display:flex; justify-content:space-between; gap:2em; flex-wrap:wrap; padding:2em 0 2.4em; border-top:1px solid var(--line);
     font-family:var(--mono); font-size:.62em; letter-spacing:.1em; text-transform:uppercase; color:var(--muted)}
   #fab{position:fixed; right:var(--pad); bottom:24px; z-index:12; min-height:60px; padding:0 1.8em; border-radius:3px; font-weight:600;
-    opacity:0; transform:translateY(16px); pointer-events:none; transition:opacity .3s, transform .3s; box-shadow:0 12px 40px rgba(0,0,0,.5)}
+    opacity:0; pointer-events:none; transition:opacity .3s; box-shadow:0 12px 40px rgba(0,0,0,.5)}
   #fab.show{opacity:1; transform:none; pointer-events:auto}
   #fab:active{transform:scale(.96)}
   /* экраны этапов */
@@ -381,9 +380,8 @@
   /* ---------- постраничная прокрутка (большие экраны) ---------- */
   #menu.sj{overflow:hidden; touch-action:none}
   #menu.sj .sec{position:absolute; inset:0; margin:0; padding:70px var(--pad) 130px; display:flex; align-items:center; border-top:0; background:none; min-height:0;
-    opacity:0; visibility:hidden; transform:translateY(8vh); pointer-events:none;
+    opacity:0; visibility:hidden; pointer-events:none;
     transition:opacity .6s cubic-bezier(.4,0,.2,1), transform .9s cubic-bezier(.2,.7,.2,1), visibility 0s linear .9s}
-  #menu.sj .sec.above{transform:translateY(-8vh)}
   #menu.sj .sec.active{opacity:1; visibility:visible; transform:none; pointer-events:auto;
     transition:opacity .55s cubic-bezier(.2,.7,.2,1) .08s, transform .75s cubic-bezier(.2,.7,.2,1) .08s, visibility 0s}
   #menu.sj .sec > .wrap{width:100%}
@@ -391,7 +389,7 @@
   #menu.sj .annot{right:var(--pad)}
   #menu.sj .scrollhint{display:none}
   #menu.sj .land h2{font-size:clamp(34px, min(4.8vw, 8.5vh), 88px)}
-  #menu.sj .rv{transform:translateY(24px); transition:opacity .5s cubic-bezier(.2,.7,.2,1), transform .65s cubic-bezier(.2,.7,.2,1)}
+  #menu.sj .rv{transition:opacity .5s cubic-bezier(.2,.7,.2,1)}
   #menu.sj .rv.in{transform:none}
   #menu.sj #pnav{position:fixed; left:var(--pad); right:calc(var(--pad) + 230px); bottom:22px; z-index:12; display:flex; align-items:center; gap:28px; height:60px}
   .pn-count{display:flex; align-items:baseline; gap:.5em; font-family:var(--mono); min-width:16em; white-space:nowrap}
@@ -427,7 +425,7 @@
   }
 
   /* появление при прокрутке */
-  .rv{opacity:0; transform:translateY(20px); transition:opacity .5s cubic-bezier(.2,.7,.2,1), transform .6s cubic-bezier(.2,.7,.2,1)}
+  .rv{opacity:0; transition:opacity .5s cubic-bezier(.2,.7,.2,1)}
   .rv.in{opacity:1; transform:none}
   @media (prefers-reduced-motion:reduce){ .rv{opacity:1; transform:none; transition:none} }
   @media (max-width:1180px){
