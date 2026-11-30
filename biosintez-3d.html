@@ -756,39 +756,60 @@ function moveItem(it, to, dur=800, {scale=null, arc=0}={}){
 
 /* Текстуры */
 const texCache = new Map();
+/* Подписи на canvas рисуются заново, когда загрузятся шрифты: иначе они навсегда остаются в запасном шрифте */
+const TEXT_TEX = [];
+function liveTex(c, draw){
+  draw();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  if (!FONTS_DONE) TEXT_TEX.push({draw, t});
+  return t;
+}
+let FONTS_DONE = false;
+function redrawTextTextures(){
+  for (const r of TEXT_TEX){ r.draw(); r.t.needsUpdate = true; }
+  if (document.fonts.status === 'loaded'){ FONTS_DONE = true; TEXT_TEX.length = 0; }
+}
+document.fonts.addEventListener('loadingdone', ()=>{ if (!FONTS_DONE) redrawTextTextures(); });
 function letterTex(letter, bg, fg='#fff', tall=false){
   const key = letter+bg+fg+tall; if (texCache.has(key)) return texCache.get(key);
   const w = tall ? 96 : 128, h = 128;
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
-  x.fillStyle = bg; x.fillRect(0,0,w,h);
-  const g = x.createLinearGradient(0,0,0,h); g.addColorStop(0,'rgba(255,255,255,.03)'); g.addColorStop(1,'rgba(0,0,0,.08)');
-  x.fillStyle = g; x.fillRect(0,0,w,h);
-  x.font = `600 ${tall?72:78}px "IBM Plex Mono", Consolas, monospace`; x.textAlign='center'; x.textBaseline='middle';
-  if (fg === '#fff'){ x.lineWidth = 5; x.strokeStyle='rgba(0,0,0,.35)'; x.strokeText(letter,w/2,68); }
-  x.fillStyle = fg; x.fillText(letter,w/2,68);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const t = liveTex(c, ()=>{
+    x.clearRect(0,0,w,h);
+    x.fillStyle = bg; x.fillRect(0,0,w,h);
+    const g = x.createLinearGradient(0,0,0,h); g.addColorStop(0,'rgba(255,255,255,.03)'); g.addColorStop(1,'rgba(0,0,0,.08)');
+    x.fillStyle = g; x.fillRect(0,0,w,h);
+    x.font = `600 ${tall?72:78}px "IBM Plex Mono", Consolas, monospace`; x.textAlign='center'; x.textBaseline='middle';
+    if (fg === '#fff'){ x.lineWidth = 5; x.strokeStyle='rgba(0,0,0,.35)'; x.strokeText(letter,w/2,68); }
+    x.fillStyle = fg; x.fillText(letter,w/2,68);
+  });
+  t.anisotropy = 4;
   texCache.set(key,t); return t;
 }
 function wideTex(text, bg){
   const c = document.createElement('canvas'); c.width=384; c.height=104; const x=c.getContext('2d');
-  x.fillStyle=bg; x.fillRect(0,0,384,104);
-  x.font='600 60px "IBM Plex Mono", Consolas, monospace'; x.textAlign='center'; x.textBaseline='middle';
-  x.lineWidth=4; x.strokeStyle='rgba(0,0,0,.35)'; x.strokeText(text,192,56); x.fillStyle='#fff'; x.fillText(text,192,56);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  return liveTex(c, ()=>{
+    x.clearRect(0,0,384,104);
+    x.fillStyle=bg; x.fillRect(0,0,384,104);
+    x.font='600 60px "IBM Plex Mono", Consolas, monospace'; x.textAlign='center'; x.textBaseline='middle';
+    x.lineWidth=4; x.strokeStyle='rgba(0,0,0,.35)'; x.strokeText(text,192,56); x.fillStyle='#fff'; x.fillText(text,192,56);
+  });
 }
 function textSprite(lines, {w=256, h=128, font=76, scale=[.62,.31], bg=null, circle=false, color='#fff'}={}){
   lines = [].concat(lines);
   const c = document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d');
-  if (bg){
-    x.fillStyle=bg;
-    if (circle){ x.beginPath(); x.arc(w/2,h/2,Math.min(w,h)/2-4,0,Math.PI*2); x.fill(); x.lineWidth=4; x.strokeStyle='rgba(255,255,255,.35)'; x.stroke(); }
-    else { x.beginPath(); x.roundRect(3,3,w-6,h-6,10); x.fill(); x.lineWidth=3; x.strokeStyle='rgba(255,255,255,.18)'; x.stroke(); }
-  }
-  x.font=`600 ${font}px "Golos Text", "Segoe UI", Arial, sans-serif`; x.textAlign='center'; x.textBaseline='middle';
-  const lh = h/lines.length;
-  lines.forEach((ln,i)=>{ const y = lh*i + lh/2 + font*0.05;
-    if (!bg){ x.lineWidth=7; x.strokeStyle='rgba(0,0,0,.7)'; x.strokeText(ln,w/2,y); } x.fillStyle=color; x.fillText(ln,w/2,y); });
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const t = liveTex(c, ()=>{
+    x.clearRect(0,0,w,h);
+    if (bg){
+      x.fillStyle=bg;
+      if (circle){ x.beginPath(); x.arc(w/2,h/2,Math.min(w,h)/2-4,0,Math.PI*2); x.fill(); x.lineWidth=4; x.strokeStyle='rgba(255,255,255,.35)'; x.stroke(); }
+      else { x.beginPath(); x.roundRect(3,3,w-6,h-6,10); x.fill(); x.lineWidth=3; x.strokeStyle='rgba(255,255,255,.18)'; x.stroke(); }
+    }
+    x.font=`600 ${font}px "Golos Text", "Segoe UI", Arial, sans-serif`; x.textAlign='center'; x.textBaseline='middle';
+    const lh = h/lines.length;
+    lines.forEach((ln,i)=>{ const y = lh*i + lh/2 + font*0.05;
+      if (!bg){ x.lineWidth=7; x.strokeStyle='rgba(0,0,0,.7)'; x.strokeText(ln,w/2,y); } x.fillStyle=color; x.fillText(ln,w/2,y); });
+  });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true}));
   s.scale.set(scale[0], scale[1], 1); s.renderOrder = 20; return s;
 }
@@ -2651,6 +2672,6 @@ const fontsReady = Promise.race([
   new Promise(r=>setTimeout(r, 3000))
 ]);
 setSJ();
-fontsReady.then(()=>{ READY = true; TOURED.tx = true; go('tx'); TOURED.tx = false; showMenu(); requestAnimationFrame(frame); });</script>
+fontsReady.then(()=>{ redrawTextTextures(); READY = true; TOURED.tx = true; go('tx'); TOURED.tx = false; showMenu(); requestAnimationFrame(frame); });</script>
 </body>
 </html>
