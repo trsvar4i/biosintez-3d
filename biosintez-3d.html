@@ -462,6 +462,7 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 }}
 </script>
+<script src="audio/manifest.js" onerror="window.VOICE_MANIFEST=[]"></script>
 </head>
 <body data-scene="tx">
 <canvas id="c"></canvas>
@@ -868,13 +869,44 @@ function pairDNA(tmpl, rna){
   const ok = TEMPLATE_TO_RNA[tmpl]===rna;
   return `<span class="pair"><span class="lbl"><span>ДНК</span><span>иРНК</span></span><span class="pc ${ok?'ok':'bad'}"><b>${tmpl}</b><span>${ok?'│':'×'}</span><b>${rna}</b></span></span>`;
 }
+/* Озвучка: готовые mp3 из папки audio/ (ElevenLabs), иначе голос браузера.
+   Имя файла = хэш текста фразы, поэтому правка текста не ломает остальные файлы. */
+if (/[?&]collect/.test(location.search)) window.__phr = new Set();
 let ruVoice = null;
 function pickVoice(){ ruVoice = speechSynthesis.getVoices().find(v=>v.lang && v.lang.toLowerCase().startsWith('ru')) || null; }
 if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speechText(html){
+  return String(html).replace(/<span class="pair">[\s\S]*$/,'').replace(/<[^>]+>/g,' ').replace(/[│×]/g,'').replace(/\s+/g,' ').replace(/\s+([.,!?;:])/g,'$1').trim();
+}
+function voiceHash(str){ /* cyrb53, тот же алгоритм в tools/generate-voice.mjs */
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i=0;i<str.length;i++){ const c = str.charCodeAt(i); h1 = Math.imul(h1^c, 2654435761); h2 = Math.imul(h2^c, 1597334677); }
+  h1 = Math.imul(h1^(h1>>>16), 2246822507) ^ Math.imul(h2^(h2>>>13), 3266489909);
+  h2 = Math.imul(h2^(h2>>>16), 2246822507) ^ Math.imul(h1^(h1>>>13), 3266489909);
+  return (4294967296*(2097151&h2)+(h1>>>0)).toString(16).padStart(14,'0');
+}
+const VOICE_FILES = new Set(window.VOICE_MANIFEST || []);
+let voiceAudio = null;
+function stopVoice(){
+  if (voiceAudio){ voiceAudio.onended = voiceAudio.onerror = null; voiceAudio.pause(); voiceAudio = null; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+function browserSpeak(txt){
+  if (!('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(txt); u.lang = 'ru-RU'; if (ruVoice) u.voice = ruVoice; u.rate = 1.02; speechSynthesis.speak(u);
+}
 function speak(html){
-  if (!VOICE || !('speechSynthesis' in window)) return;
-  const txt = html.replace(/<span class="pair">[\s\S]*$/,'').replace(/<[^>]+>/g,' ').replace(/[│×]/g,'').replace(/\s+/g,' ');
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt); u.lang='ru-RU'; if (ruVoice) u.voice = ruVoice; u.rate = 1.02; speechSynthesis.speak(u);
+  const txt = speechText(html);
+  if (!txt) return;
+  if (window.__phr) window.__phr.add(txt);   /* сбор фраз для генератора */
+  if (!VOICE) return;
+  stopVoice();
+  const h = voiceHash(txt);
+  if (VOICE_FILES.has(h)){
+    const a = voiceAudio = new Audio('audio/'+h+'.mp3');
+    a.onerror = () => { if (voiceAudio === a){ voiceAudio = null; browserSpeak(txt); } };
+    a.play().catch(() => { if (voiceAudio === a){ voiceAudio = null; browserSpeak(txt); } });
+  } else browserSpeak(txt);
 }
 let infoItem = null;
 function showInfo(ent, x, y){
@@ -889,6 +921,7 @@ function showInfo(ent, x, y){
   infoEl.querySelector('h3').innerHTML = d.title;
   infoEl.querySelector('p').innerHTML = d.text;
   infoEl.querySelector('.sw').style.background = d.color || '#8db580';
+  speak(d.title+'. '+d.text);
   if (innerWidth < 760){
     infoEl.style.width = (innerWidth-24)+'px'; infoEl.style.minWidth = '0';
     infoEl.classList.remove('show'); void infoEl.offsetWidth; infoEl.classList.add('show');
@@ -963,7 +996,7 @@ let FIRST_ERR = true;
 function startRun(){
   RUN++; tweens.length = 0; entries.length = 0; hideInfo(); DRAG.near = false;
   clearBeat(); clearFocus(); STATS.errors = 0; STATS.hints = 0; hideResult(); LOCK = false;
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopVoice();
 }
 
 /* Общие «перетаскиваемые» объекты */
@@ -2422,7 +2455,7 @@ function showMenu(){
   if (SJ) goSec(0, true);
   if (history.state && history.state.scene){ try { history.replaceState(null, '', location.pathname + location.search); } catch(_){} }
   menuEl.classList.remove('enter'); void menuEl.offsetWidth; menuEl.classList.add('enter'); HERO.enter();
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopVoice();
 }
 const fadeEl = $('#fade');
 let transitioning = false, pendingT = null;
@@ -2701,7 +2734,7 @@ $('#bView').onclick = resetView;
 $('#bColors').onclick = e=>{ COLORS = !COLORS; e.currentTarget.classList.toggle('on', COLORS); ACTIVE.applyColors(); };
 $('#bSound').onclick = e=>{ SOUND = !SOUND; e.currentTarget.classList.toggle('on', SOUND); if (SOUND) sfx.ok(); };
 $('#bVoice').onclick = e=>{ VOICE = !VOICE; e.currentTarget.classList.toggle('on', VOICE);
-  if (VOICE && entries[0]) speak(entries[0].title+'. '+entries[0].html); else if ('speechSynthesis' in window) speechSynthesis.cancel(); };
+  if (VOICE && entries[0]) speak(entries[0].title+'. '+entries[0].html); else stopVoice(); };
 
 /* ================================================================
    ЦИКЛ
@@ -2736,6 +2769,14 @@ const fontsReady = Promise.race([
   new Promise(r=>setTimeout(r, 3000))
 ]);
 setSJ();
-fontsReady.then(()=>{ redrawTextTextures(); READY = true; TOURED.tx = true; go('tx'); TOURED.tx = false; showMenu(); requestAnimationFrame(frame); });</script>
+fontsReady.then(()=>{ redrawTextTextures(); READY = true; TOURED.tx = true; go('tx'); TOURED.tx = false; showMenu(); requestAnimationFrame(frame); });
+/* Режим сбора фраз для озвучки: открой страницу с ?collect (см. tools/README) */
+if (window.__phr) window.__dbg = {
+  get A(){ return ACTIVE; }, speak, TX, TL, go, selectItem, advance, canDrag, onAct, setStages,
+  get beat(){ return !!BEAT; }, get lock(){ return LOCK; }, unlock(){ LOCK = false; },
+  ents(){ const out = []; ACTIVE.scene.traverse(o=>{ const e = o.userData && o.userData.entity; if (e) out.push(e); }); return out; },
+  tour(){ return ACTIVE.tour(); }, hideInfo, showInfo, hint(){ ACTIVE.hint(); }
+};
+</script>
 </body>
 </html>
