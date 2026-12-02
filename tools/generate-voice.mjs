@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const DRY = args.includes('--dry-run'), FORCE = args.includes('--force');
 const limitAt = args.indexOf('--limit'); const LIMIT = limitAt >= 0 ? +args[limitAt+1] : Infinity;
 const KEY = process.env.ELEVENLABS_API_KEY, VOICE = process.env.VOICE_ID;
-const MODEL = process.env.MODEL_ID || 'eleven_multilingual_v2';
+const MODEL = process.env.MODEL_ID || 'eleven_v4_turbo';
 
 /* тот же алгоритм, что voiceHash() в biosintez-3d.html */
 function voiceHash(str){
@@ -54,7 +54,7 @@ for (const {p,h} of todo.slice(0, LIMIT)){
   for (let attempt=1; ; attempt++){
     const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=mp3_44100_128`, {
       method:'POST', headers:{'xi-api-key':KEY,'Content-Type':'application/json'},
-      body: JSON.stringify({text, model_id:MODEL, language_code:'ru', voice_settings:{stability:.55, similarity_boost:.75, style:0, use_speaker_boost:true}})
+      body: JSON.stringify({text, model_id:MODEL, language_code:'ru', ...(/^eleven_v[34]/.test(MODEL) ? {} : {voice_settings:{stability:.55, similarity_boost:.75, style:0, use_speaker_boost:true}})})
     });
     if (r.ok){ await writeFile(join(root,'audio',h+'.mp3'), Buffer.from(await r.arrayBuffer())); done++; console.log(`[${done}/${Math.min(todo.length,LIMIT)}] ${h}  ${text.slice(0,60)}`); break; }
     if ((r.status===429 || r.status>=500) && attempt<6){ await sleep(2000*attempt); continue; }
