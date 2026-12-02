@@ -772,9 +772,11 @@ function moveItem(it, to, dur=800, {scale=null, arc=0}={}){
 const texCache = new Map();
 /* Подписи на canvas рисуются заново, когда загрузятся шрифты: иначе они навсегда остаются в запасном шрифте */
 const TEXT_TEX = [];
+const TS = 2;   // подписи и буквы рисуются в двойном разрешении, чтобы не мылились
 function liveTex(c, draw){
   draw();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   if (!FONTS_DONE) TEXT_TEX.push({draw, t});
   return t;
 }
@@ -787,9 +789,9 @@ document.fonts.addEventListener('loadingdone', ()=>{ if (!FONTS_DONE) redrawText
 function letterTex(letter, bg, fg='#fff', tall=false){
   const key = letter+bg+fg+tall; if (texCache.has(key)) return texCache.get(key);
   const w = tall ? 96 : 128, h = 128;
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = w*TS; c.height = h*TS; const x = c.getContext('2d');
   const t = liveTex(c, ()=>{
-    x.clearRect(0,0,w,h);
+    x.setTransform(TS,0,0,TS,0,0); x.clearRect(0,0,w,h);
     x.fillStyle = bg; x.fillRect(0,0,w,h);
     const g = x.createLinearGradient(0,0,0,h); g.addColorStop(0,'rgba(255,255,255,.03)'); g.addColorStop(1,'rgba(0,0,0,.08)');
     x.fillStyle = g; x.fillRect(0,0,w,h);
@@ -797,13 +799,12 @@ function letterTex(letter, bg, fg='#fff', tall=false){
     if (fg === '#fff'){ x.lineWidth = 5; x.strokeStyle='rgba(0,0,0,.35)'; x.strokeText(letter,w/2,68); }
     x.fillStyle = fg; x.fillText(letter,w/2,68);
   });
-  t.anisotropy = 4;
   texCache.set(key,t); return t;
 }
 function wideTex(text, bg){
-  const c = document.createElement('canvas'); c.width=384; c.height=104; const x=c.getContext('2d');
+  const c = document.createElement('canvas'); c.width=384*TS; c.height=104*TS; const x=c.getContext('2d');
   return liveTex(c, ()=>{
-    x.clearRect(0,0,384,104);
+    x.setTransform(TS,0,0,TS,0,0); x.clearRect(0,0,384,104);
     x.fillStyle=bg; x.fillRect(0,0,384,104);
     x.font='600 60px "IBM Plex Mono", Consolas, monospace'; x.textAlign='center'; x.textBaseline='middle';
     x.lineWidth=4; x.strokeStyle='rgba(0,0,0,.35)'; x.strokeText(text,192,56); x.fillStyle='#fff'; x.fillText(text,192,56);
@@ -811,9 +812,9 @@ function wideTex(text, bg){
 }
 function textSprite(lines, {w=256, h=128, font=76, scale=[.62,.31], bg=null, circle=false, color='#fff'}={}){
   lines = [].concat(lines);
-  const c = document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d');
+  const c = document.createElement('canvas'); c.width=w*TS; c.height=h*TS; const x=c.getContext('2d');
   const t = liveTex(c, ()=>{
-    x.clearRect(0,0,w,h);
+    x.setTransform(TS,0,0,TS,0,0); x.clearRect(0,0,w,h);
     if (bg){
       x.fillStyle=bg;
       if (circle){ x.beginPath(); x.arc(w/2,h/2,Math.min(w,h)/2-4,0,Math.PI*2); x.fill(); x.lineWidth=4; x.strokeStyle='rgba(255,255,255,.35)'; x.stroke(); }
@@ -822,10 +823,11 @@ function textSprite(lines, {w=256, h=128, font=76, scale=[.62,.31], bg=null, cir
     x.font=`600 ${font}px "Golos Text", "Segoe UI", Arial, sans-serif`; x.textAlign='center'; x.textBaseline='middle';
     const lh = h/lines.length;
     lines.forEach((ln,i)=>{ const y = lh*i + lh/2 + font*0.05;
-      if (!bg){ x.lineWidth=7; x.strokeStyle='rgba(0,0,0,.7)'; x.strokeText(ln,w/2,y); } x.fillStyle=color; x.fillText(ln,w/2,y); });
+      if (!bg){ x.lineWidth=5; x.lineJoin='round'; x.strokeStyle='rgba(0,0,0,.75)'; x.strokeText(ln,w/2,y); } x.fillStyle=color; x.fillText(ln,w/2,y); });
   });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true}));
-  s.scale.set(scale[0], scale[1], 1); s.renderOrder = 20; return s;
+  const LS = 1.3;   // все подписи в 3D чуть крупнее: раньше текст выходил высотой ~7 px
+  s.scale.set(scale[0]*LS, scale[1]*LS, 1); s.renderOrder = 20; return s;
 }
 const glowTex = (()=>{ const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d');
   const g=x.createRadialGradient(64,64,0,64,64,64); g.addColorStop(0,'rgba(240,240,225,.9)'); g.addColorStop(.35,'rgba(220,215,190,.4)'); g.addColorStop(1,'rgba(200,195,170,0)');
@@ -939,7 +941,7 @@ function focus(get, label, r=1.2, below=false){
   let lab = null;
   if (label){
     const w = 70 + label.length*27;
-    lab = textSprite(label, {w, h:88, font:44, scale:[w*.0044, 88*.0044], bg:'rgba(12,14,16,.94)', color:'#dfe9e1'});
+    lab = textSprite(label, {w, h:88, font:46, scale:[w*.0052, 88*.0052], bg:'rgba(12,14,16,.94)', color:'#e6efe8'});
     lab.renderOrder = 41; lab.raycast = ()=>{}; lab.material.opacity = 0; scene.add(lab);
   }
   FOCUS = {ring, lab, scene, r, below, get: typeof get==='function' ? get : ()=>get, t0:performance.now()};
@@ -2708,12 +2710,12 @@ let last = performance.now();
 /* Слабый компьютер или доска: если кадров мало, качество само снижается (без свечения, обычное разрешение) */
 let qAcc = 0, qN = 0, qBad = 0, LOW_Q = false;
 function setQuality(low){
-  LOW_Q = low; renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio, 2)); HERO.setLowQ(low); resize();
+  LOW_Q = low; renderer.setPixelRatio(Math.min(window.devicePixelRatio, low ? 1.5 : 2)); HERO.setLowQ(low); resize();   // слабый режим убирает свечение, но чёткость почти не режет
 }
 function monitorFps(raw, now){
   if (LOW_Q || now < 5000 || document.visibilityState !== 'visible' || transitioning){ qAcc = 0; qN = 0; return; }
   qAcc += raw; qN++;
-  if (qAcc >= 3){ const avg = qAcc/qN; qAcc = 0; qN = 0; qBad = avg > 1/24 ? qBad+1 : 0; if (qBad >= 2) setQuality(true); }
+  if (qAcc >= 3){ const avg = qAcc/qN; qAcc = 0; qN = 0; qBad = avg > 1/16 ? qBad+1 : 0; if (qBad >= 3) setQuality(true); }
 }
 function frame(now){
   const raw = (now-last)/1000; const dt = Math.min(.05, raw); last = now; const t = now/1000;
