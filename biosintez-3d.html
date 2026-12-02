@@ -2467,9 +2467,10 @@ menuEl.addEventListener('scroll', ()=>{
   revealCheck();
 }, {passive:true});
 function revealCheck(){
-  menuEl.querySelectorAll('.rv:not(.in)').forEach(el=>{ const r = el.getBoundingClientRect(); if (r.top < innerHeight*.94 && r.bottom > 0) el.classList.add('in'); });
+  menuEl.querySelectorAll('.rv:not(.in)').forEach(el=>{ const r = el.getBoundingClientRect(); if (r.top < innerHeight*.94 && r.bottom > 0){ el.classList.add('in'); onReveal(el); } });
 }
-const revealObs = new IntersectionObserver(es=>{ es.forEach(e=>{ if (e.isIntersecting){ e.target.classList.add('in'); revealObs.unobserve(e.target); } }); }, {root:menuEl, threshold:.12});
+const revealObs = new IntersectionObserver(es=>{ es.forEach(e=>{ if (e.isIntersecting){ e.target.classList.add('in'); revealObs.unobserve(e.target); onReveal(e.target); } }); }, {root:menuEl, threshold:.12});
+function onReveal(el){ if (SJ) return; if (el.tagName==='H2') decrypt(el); else if (el.classList.contains('example')) el.querySelectorAll('.cod').forEach(c=>decrypt(c, 600)); }
 menuEl.querySelectorAll('.rv').forEach((el,i)=>{ el.style.transitionDelay = (el.parentElement.querySelectorAll('.rv').length > 1 ? (Array.from(el.parentElement.children).indexOf(el)%5)*70 : 0)+'ms'; revealObs.observe(el); });
 menuEl.addEventListener('click', e=>{
   const s = e.target.closest('[data-scroll]');
@@ -2488,6 +2489,38 @@ const pnav = $('#pnav');
 let SJ = false, cur = 0, sjLock = false, wheelAcc = 0, wheelT = 0, touchY0 = null;
 pnav.querySelector('.pn-bars').innerHTML = secs.map((s,i)=>`<button data-sec="${i}" aria-label="${s.dataset.name}"><i></i></button>`).join('');
 pnav.querySelector('.pn-count span').textContent = '/ ' + String(secs.length).padStart(2,'0');
+/* Эффект «расшифровки»: буквы мерцают случайными А, У, Г, Ц и слева направо складываются в настоящий текст */
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DEC_CHARS = 'АУГЦ';
+function decrypt(el, dur=750){
+  if (REDUCED || !el) return;
+  if (el._dec){ clearInterval(el._dec.t); el._dec.restore(); }
+  const nodes = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) if (n.nodeValue.trim()) nodes.push({n, s:n.nodeValue});
+  const total = nodes.reduce((a,o)=>a+o.s.length, 0); if (!total) return;
+  const rnd = Array.from({length:total}, ()=>Math.random());
+  const prevMin = el.style.minHeight; el.style.minHeight = el.getBoundingClientRect().height + 'px';
+  const restore = ()=>{ nodes.forEach(o=>{ o.n.nodeValue = o.s; }); el.style.minHeight = prevMin; el._dec = null; };
+  const t0 = performance.now();
+  const step = ()=>{
+    const p = Math.min(1, (performance.now() - t0)/dur);
+    if (p >= 1){ clearInterval(st.t); restore(); return; }
+    let k = 0;
+    for (const o of nodes){
+      let out = '';
+      for (let i=0;i<o.s.length;i++,k++){
+        const ch = o.s[i];
+        out += (/[А-Яа-яЁё]/.test(ch) && p < (k/total)*.7 + rnd[k]*.3) ? DEC_CHARS[Math.floor(Math.random()*4)] : ch;
+      }
+      o.n.nodeValue = out;
+    }
+  };
+  const st = el._dec = {t:null, restore};
+  step(); st.t = setInterval(step, 45);
+}
+function decryptSection(sec, delay=0){
+  setTimeout(()=>{ sec.querySelectorAll('h1, h2, .ex-grid .cod').forEach((e,k)=>setTimeout(()=>decrypt(e, e.classList.contains('cod') ? 600 : 750), k*35)); }, delay);
+}
 function goSec(i, instant=false){
   i = Math.max(0, Math.min(secs.length-1, i));
   if (i === cur && !instant) return;
@@ -2497,6 +2530,7 @@ function goSec(i, instant=false){
     if (k!==i) s.querySelectorAll('.rv').forEach(e=>{ e.style.transitionDelay = '0ms'; e.classList.remove('in'); });
   });
   secs[i].querySelectorAll('.rv').forEach((e,k)=>{ e.style.transitionDelay = (instant ? 0 : 140 + k*55)+'ms'; setTimeout(()=>e.classList.add('in'), 20); });
+  decryptSection(secs[i], instant ? 250 : 220);
   pnav.querySelector('.pn-count b').textContent = String(i+1).padStart(2,'0');
   pnav.querySelector('.pn-count em').textContent = secs[i].dataset.name;
   pnav.querySelectorAll('.pn-bars button').forEach((b,k)=>{ b.classList.toggle('on', k===i); b.classList.toggle('past', k<i); });
