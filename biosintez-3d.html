@@ -389,8 +389,8 @@
     .sec.land{min-height:100vh; min-height:100svh; display:flex; align-items:center; box-sizing:border-box}
     .sec.land > .wrap{width:100%}
   }
-  #menu.paged{scroll-snap-type:y mandatory; scroll-behavior:smooth; touch-action:none}
-  #menu.paged .sec{scroll-snap-align:start; scroll-snap-stop:always}
+  #menu.paged{scroll-snap-type:y proximity; scroll-behavior:smooth; touch-action:none}
+  #menu.paged .sec{scroll-snap-align:start}
 
   /* ---------- постраничная прокрутка (большие экраны) ---------- */
   #menu.sj{overflow:hidden; touch-action:none}
@@ -2580,7 +2580,7 @@ menuEl.addEventListener('touchend', e=>{
 }, {passive:true});
 addEventListener('resize', setSJ);
 /* ---------- листание разделов: плавный переход, полная остановка и пауза ---------- */
-const HOLD = 1700;                                   // сколько держим раздел, мс
+const HOLD = 950;                                    // сколько держим раздел, мс
 let PAGED = false, pageLock = false, pageT = 0, lastWheel = 0, gestureNew = true, touchY = null;
 const curIdx = ()=>{ const c = menuEl.scrollTop + menuEl.clientHeight/2; let b = 0; secs.forEach((s,k)=>{ if (s.offsetTop <= c) b = k; }); return b; };
 function pageMove(top, hold){
@@ -2592,8 +2592,8 @@ function pageGo(d){
   if (pageLock) return;
   const i = curIdx(), s = secs[i], top = s.offsetTop, bot = top + s.offsetHeight, y = menuEl.scrollTop, vh = menuEl.clientHeight;
   /* раздел выше экрана: сначала прокручиваем его содержимое */
-  if (d > 0 && y + vh < bot - 8){ pageMove(Math.min(y + vh*0.85, bot - vh), 700); return; }
-  if (d < 0 && y > top + 8){ pageMove(Math.max(y - vh*0.85, top), 700); return; }
+  if (d > 0 && y + vh < bot - 8){ pageMove(Math.min(y + vh*0.85, bot - vh), 450); return; }
+  if (d < 0 && y > top + 8){ pageMove(Math.max(y - vh*0.85, top), 450); return; }
   const j = i + d; if (j < 0 || j >= secs.length) return;
   const t = secs[j];
   pageMove(d > 0 ? t.offsetTop : Math.max(t.offsetTop, t.offsetTop + t.offsetHeight - vh), HOLD);
@@ -2607,8 +2607,9 @@ function setPaged(){
 menuEl.addEventListener('wheel', e=>{
   if (!PAGED) return;
   e.preventDefault();
-  const now = performance.now(); if (now - lastWheel > 180) gestureNew = true; lastWheel = now;
-  if (pageLock || !gestureNew || Math.abs(e.deltaY) < 4) return;
+  const now = performance.now(); if (now - lastWheel > 120) gestureNew = true; lastWheel = now;
+  /* новый жест, либо явный толчок (не затухающая инерция): сильные события после паузы тоже листают */
+  if (pageLock || Math.abs(e.deltaY) < 4 || !(gestureNew || Math.abs(e.deltaY) >= 60)) return;
   gestureNew = false; pageGo(Math.sign(e.deltaY));     // один переход за одно движение, инерция тачпада игнорируется
 }, {passive:false});
 menuEl.addEventListener('touchstart', e=>{ if (PAGED) touchY = e.touches[0].clientY; }, {passive:true});
