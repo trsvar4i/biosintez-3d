@@ -382,7 +382,14 @@
   .steps li{display:flex; gap:1em; padding:.6em 0; border-bottom:1px solid var(--line); font-size:.95em}
   .steps li::before{counter-increment:s; content:'0' counter(s); font-family:var(--mono); color:var(--accent); font-size:.85em; padding-top:.1em}
   .fin-foot{display:flex; gap:2em; flex-wrap:wrap; margin-top:3em; padding-top:1.2em; border-top:1px solid var(--line); font-family:var(--mono); font-size:.62em; letter-spacing:.1em; text-transform:uppercase; color:var(--muted)}
-  #pnav{display:none}
+
+  /* ---------- мягкая «задержка» на каждом разделе (большие экраны) ---------- */
+  @media (min-width:900px) and (min-height:600px){
+    #menu{scroll-snap-type:y proximity; scroll-behavior:smooth}
+    .sec{scroll-snap-align:start; scroll-snap-stop:normal}
+    .sec.land{min-height:100vh; min-height:100svh; display:flex; align-items:center; box-sizing:border-box}
+    .sec.land > .wrap{width:100%}
+  }
 
   /* ---------- постраничная прокрутка (большие экраны) ---------- */
   #menu.sj{overflow:hidden; touch-action:none}
@@ -398,20 +405,6 @@
   #menu.sj .land h2{font-size:clamp(34px, min(4.8vw, 8.5vh), 88px)}
   #menu.sj .rv{transition:opacity .5s cubic-bezier(.2,.7,.2,1)}
   #menu.sj .rv.in{transform:none}
-  #menu.sj #pnav{position:fixed; left:var(--pad); right:calc(var(--pad) + 230px); bottom:22px; z-index:12; display:flex; align-items:center; gap:28px; height:60px}
-  .pn-count{display:flex; align-items:baseline; gap:.5em; font-family:var(--mono); min-width:16em; white-space:nowrap}
-  .pn-count b{font-size:1.45em; color:var(--text); font-weight:600; letter-spacing:-.02em}
-  .pn-count span{font-size:.75em; color:var(--muted)}
-  .pn-count em{font-style:normal; font-family:var(--sans); font-size:.82em; color:var(--text2); margin-left:.9em}
-  .pn-bars{display:flex; gap:6px; flex:1; max-width:440px}
-  .pn-bars button{flex:1; min-height:44px; padding:0; background:transparent; border:0; border-radius:0; display:flex; align-items:center}
-  .pn-bars button:active{transform:none; background:transparent}
-  .pn-bars i{display:block; width:100%; height:3px; border-radius:2px; background:var(--line2); transition:background .4s, height .3s}
-  .pn-bars button.past i{background:#4b5948}
-  .pn-bars button.on i{background:var(--accent); height:4px}
-  .pn-arrows{display:flex; gap:8px; margin-left:auto}
-  .pn-arrows button{width:54px; min-height:54px; padding:0; display:grid; place-items:center; background:rgba(16,18,20,.85); border-color:var(--line2); color:var(--text)}
-  .pn-arrows button[disabled]{opacity:.25; pointer-events:none}
   body.menu-open #c{transition:opacity .9s ease}
   #menu.sj .sec.wide{background:linear-gradient(90deg, rgba(11,12,13,.95) 0%, rgba(11,12,13,.9) 55%, rgba(11,12,13,.25) 76%, rgba(11,12,13,0) 100%)}
   #menu.sj .sec.wide .wrap{max-width:min(1240px, 80vw)}
@@ -627,12 +620,6 @@
       <div class="fin-foot rv"><span>Проект по биологии · 10 класс</span><span>Интерактивная 3D-модель биосинтеза белка</span></div>
     </div>
   </section>
-
-  <nav id="pnav" aria-label="Разделы">
-    <div class="pn-count"><b>01</b><span>/ 09</span><em>Начало</em></div>
-    <div class="pn-bars"></div>
-    <div class="pn-arrows"><button data-dir="-1" aria-label="Предыдущий раздел"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5 12 8.5l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button data-dir="1" aria-label="Следующий раздел"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5l6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-  </nav>
 
   <button id="fab" class="btn-main" data-go="all">Запустить <span class="arr">→</span></button>
 </div>
@@ -2514,16 +2501,11 @@ menuEl.addEventListener('click', e=>{
     if (SJ) goSec(secs.indexOf(t)); else menuEl.scrollTo({top:t.offsetTop, behavior:'smooth'});
     return;
   }
-  const b = e.target.closest('[data-sec]'); if (b){ goSec(+b.dataset.sec); return; }
-  const d = e.target.closest('[data-dir]'); if (d){ if (!sjLock) goSec(cur + (+d.dataset.dir)); return; }
 });
 
 /* ---------- постраничная прокрутка лендинга (scrolljacking) ---------- */
 const secs = [...menuEl.querySelectorAll('.sec')];
-const pnav = $('#pnav');
 let SJ = false, cur = 0, sjLock = false, wheelAcc = 0, wheelT = 0, touchY0 = null;
-pnav.querySelector('.pn-bars').innerHTML = secs.map((s,i)=>`<button data-sec="${i}" aria-label="${s.dataset.name}"><i></i></button>`).join('');
-pnav.querySelector('.pn-count span').textContent = '/ ' + String(secs.length).padStart(2,'0');
 /* Эффект «расшифровки»: буквы мерцают случайными А, У, Г, Ц и слева направо складываются в настоящий текст */
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DEC_CHARS = 'АУГЦ';
@@ -2566,17 +2548,13 @@ function goSec(i, instant=false){
   });
   secs[i].querySelectorAll('.rv').forEach((e,k)=>{ e.style.transitionDelay = (instant ? 0 : 140 + k*55)+'ms'; setTimeout(()=>e.classList.add('in'), 20); });
   decryptSection(secs[i], instant ? 250 : 220);
-  pnav.querySelector('.pn-count b').textContent = String(i+1).padStart(2,'0');
-  pnav.querySelector('.pn-count em').textContent = secs[i].dataset.name;
-  pnav.querySelectorAll('.pn-bars button').forEach((b,k)=>{ b.classList.toggle('on', k===i); b.classList.toggle('past', k<i); });
-  const [up, dn] = pnav.querySelectorAll('.pn-arrows button'); up.disabled = i===0; dn.disabled = i===secs.length-1;
   document.body.style.setProperty('--sp', i>0 ? 1 : 0);
   HERO.setScroll(i*.85); HERO.setStation(i);
   fabEl.classList.toggle('show', i>0 && i<secs.length-1);
   if (!instant){ sjLock = true; setTimeout(()=>{ sjLock = false; }, 950); }
 }
 function setSJ(){
-  const on = matchMedia('(min-width: 900px) and (min-height: 600px)').matches;
+  const on = false;   // обычная прокрутка: без постраничного листания
   if (on === SJ) return;
   SJ = on; menuEl.classList.toggle('sj', SJ);
   if (SJ){ revealObs.disconnect(); menuEl.scrollTop = 0; goSec(cur, true); }
