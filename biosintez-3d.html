@@ -197,8 +197,9 @@
   .hero{position:relative; min-height:100vh; min-height:100svh; display:flex; align-items:center}
   #menu.hide{display:none}
   .hero-left{align-self:center; max-width:min(820px, 54vw); padding:5vh 0}
-  .kicker{display:flex; align-items:center; gap:1em; font-family:var(--mono); font-size:.7em; letter-spacing:.16em; text-transform:uppercase; color:var(--accent); margin-bottom:2.4em}
-  .kicker::before{content:''; width:36px; height:1px; background:var(--accent)}
+  .kicker{display:flex; width:fit-content; max-width:100%; align-items:center; gap:.9em; font-family:var(--mono); font-size:.7em; letter-spacing:.16em; text-transform:uppercase; color:var(--text2); margin-bottom:2.4em; padding:.7em 1.1em; border:1px solid var(--line2); border-radius:3px; background:rgba(16,18,20,.55)}
+  .kicker b{font-weight:500; color:var(--text)}
+  .kicker span{color:var(--muted); padding-left:.9em; border-left:1px solid var(--line2)}
   .hero-left h1{font-size:clamp(44px, min(8.6vw, 17vh), 168px); line-height:.92; letter-spacing:-.035em; font-weight:600; margin:0 0 .38em; color:var(--text)}
   .hero-left h1 span{color:#6e767e}
   .hero-left .lead{font-size:1.08em; line-height:1.55; color:var(--text2); max-width:31em; margin:0 0 2.4em}
@@ -493,7 +494,7 @@
 <div id="menu">
   <section class="hero sec" data-name="Начало">
     <div class="hero-left">
-      <div class="kicker">Интерактивная модель · 2 этапа</div>
+      <div class="kicker"><b>Интерактивная модель</b><span>2 этапа</span></div>
       <h1>Биосинтез<br><span>белка</span></h1>
       <p class="lead">Путь от гена к белку: транскрипция в ядре и трансляция на рибосоме. Каждую молекулу можно рассмотреть, выбрать и проверить по правилу комплементарности.</p>
       <div class="cta">
@@ -2581,13 +2582,22 @@ addEventListener('resize', setSJ);
 /* ---------- листание разделов: плавный переход, полная остановка и пауза ---------- */
 const HOLD = 1700;                                   // сколько держим раздел, мс
 let PAGED = false, pageLock = false, pageT = 0, lastWheel = 0, gestureNew = true, touchY = null;
-const curIdx = ()=>{ let b = 0, bd = 1e9; secs.forEach((s,k)=>{ const d = Math.abs(s.offsetTop - menuEl.scrollTop); if (d < bd){ bd = d; b = k; } }); return b; };
-function pageTo(i){
-  i = Math.max(0, Math.min(secs.length-1, i));
-  pageLock = true; clearTimeout(pageT); pageT = setTimeout(()=>{ pageLock = false; }, HOLD);
-  menuEl.scrollTo({top:secs[i].offsetTop, behavior:'smooth'});
+const curIdx = ()=>{ const c = menuEl.scrollTop + menuEl.clientHeight/2; let b = 0; secs.forEach((s,k)=>{ if (s.offsetTop <= c) b = k; }); return b; };
+function pageMove(top, hold){
+  pageLock = true; clearTimeout(pageT); pageT = setTimeout(()=>{ pageLock = false; }, hold);
+  menuEl.scrollTo({top, behavior:'smooth'});
 }
-function pageGo(d){ if (pageLock) return; const j = curIdx() + d; if (j < 0 || j >= secs.length) return; pageTo(j); }
+const pageTo = i => pageMove(Math.max(0, Math.min(menuEl.scrollHeight - menuEl.clientHeight, secs[Math.max(0, Math.min(secs.length-1, i))].offsetTop)), HOLD);
+function pageGo(d){
+  if (pageLock) return;
+  const i = curIdx(), s = secs[i], top = s.offsetTop, bot = top + s.offsetHeight, y = menuEl.scrollTop, vh = menuEl.clientHeight;
+  /* раздел выше экрана: сначала прокручиваем его содержимое */
+  if (d > 0 && y + vh < bot - 8){ pageMove(Math.min(y + vh*0.85, bot - vh), 700); return; }
+  if (d < 0 && y > top + 8){ pageMove(Math.max(y - vh*0.85, top), 700); return; }
+  const j = i + d; if (j < 0 || j >= secs.length) return;
+  const t = secs[j];
+  pageMove(d > 0 ? t.offsetTop : Math.max(t.offsetTop, t.offsetTop + t.offsetHeight - vh), HOLD);
+}
 function setPaged(){
   const on = matchMedia('(min-width: 900px) and (min-height: 600px)').matches;
   if (on === PAGED) return;
@@ -2703,7 +2713,7 @@ addEventListener('keydown', e=>{
     if (!PAGED) return;
     if (k==='ArrowDown' || k==='PageDown' || k===' '){ e.preventDefault(); pageGo(1); }
     else if (k==='ArrowUp' || k==='PageUp'){ e.preventDefault(); pageGo(-1); }
-    else if (k==='Home'){ e.preventDefault(); pageTo(0); } else if (k==='End'){ e.preventDefault(); pageTo(secs.length-1); }
+    else if (k==='Home'){ e.preventDefault(); pageTo(0); } else if (k==='End'){ e.preventDefault(); pageMove(menuEl.scrollHeight - menuEl.clientHeight, HOLD); }
     else if (k==='Enter' && (curIdx()===0 || curIdx()===secs.length-1)) launch('tx', {journey:true});
     return;
   }
