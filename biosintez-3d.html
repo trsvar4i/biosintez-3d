@@ -2057,8 +2057,8 @@ function createHero(){
   /* ---------- ДНК: одна спираль, которая меняет форму ---------- */
   const N = 40, rise = .5, R = 1.35, twist = Math.PI*2/10, groove = 2.35;
   const dnaSeq = ('ГЦ' + PRESET.join('').replace(/У/g,'Т') + 'ГЦТАТАААГГЦЦ').slice(0, N);
-  const beadMat1 = mat('#a4acb3', {roughness:.3, metalness:.1, emissive:'#7d8a86', emissiveIntensity:.12});
-  const beadMat2 = mat('#cfd8dd', {roughness:.3, metalness:.1, emissive:'#a3b5ad', emissiveIntensity:.18});
+  const beadMat1 = mat('#a4acb3', {roughness:.3, metalness:.1, emissive:'#9aa6a8', emissiveIntensity:.34});
+  const beadMat2 = mat('#cfd8dd', {roughness:.3, metalness:.1, emissive:'#c4d2d4', emissiveIntensity:.42});
   const baseMat = {}; for (const L of 'АТГЦУ') baseMat[L] = mat(BASE[L].color, {emissive:BASE[L].color, emissiveIntensity:.35});
   const beadGeo = new THREE.SphereGeometry(.2, 18, 12);
   const P = [];
@@ -2200,10 +2200,10 @@ function createHero(){
   // постобработка: свечение
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, cam));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .4, .55, .78);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .4, .7, .42);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  const BLOOM = .42;
+  const BLOOM = .5;   // постоянное свечение спирали на всех экранах
 
   // лёгкая дымка и частицы
   const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gx = gc.getContext('2d');
@@ -2359,8 +2359,8 @@ function createHero(){
     }
 
     dust.rotation.y = t*.05 + spin*.02;
-    bloom.strength = BLOOM*ie + .85*boost + .04*Math.sin(t*.9);
-    bloom.threshold = .78 - .2*boost;
+    bloom.strength = BLOOM*ie + .4*boost + .05*Math.sin(t*.9);
+    bloom.threshold = .42 - .1*boost;
     core.intensity = (1.5 + 9*boost)*D.show;
     haze.material.opacity = .07 + .1*boost;
   }
